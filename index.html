@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1a1a1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>지출 관리</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg2: #f5f5f5;
+    --bg3: #ebebeb;
+    --text: #1a1a1a;
+    --text2: #666666;
+    --border: rgba(0,0,0,0.1);
+    --accent: #1a1a1a;
+    --accent-text: #ffffff;
+    --danger: #e24b4a;
+    --warn: #ba7517;
+    --safe: #1d9e75;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121212;
+      --bg2: #1e1e1e;
+      --bg3: #2a2a2a;
+      --text: #f0f0f0;
+      --text2: #999999;
+      --border: rgba(255,255,255,0.1);
+      --accent: #f0f0f0;
+      --accent-text: #121212;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, 'Malgun Gothic', sans-serif; background: var(--bg); color: var(--text); max-width: 480px; margin: 0 auto; min-height: 100vh; padding-bottom: 80px; }
+
+  /* Header */
+  .header { background: var(--bg); border-bottom: 0.5px solid var(--border); padding: 12px 16px; position: sticky; top: 0; z-index: 100; }
+  .month-nav { display: flex; align-items: center; justify-content: space-between; }
+  .month-nav button { background: var(--bg2); border: none; border-radius: var(--radius-sm); width: 36px; height: 36px; font-size: 18px; cursor: pointer; color: var(--text); display: flex; align-items: center; justify-content: center; }
+  .month-title { font-size: 17px; font-weight: 600; color: var(--text); }
+
+  /* Metrics */
+  .metrics { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; padding: 12px 16px; }
+  .metric { background: var(--bg2); border-radius: var(--radius-sm); padding: 12px 10px; }
+  .metric-label { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+  .metric-val { font-size: 18px; font-weight: 600; color: var(--text); word-break: keep-all; }
+  .metric-sub { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .prog-wrap { height: 3px; background: var(--bg3); border-radius: 2px; margin-top: 6px; }
+  .prog-fill { height: 100%; border-radius: 2px; transition: width 0.3s; }
+
+  /* Bottom Nav */
+  .nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; background: var(--bg); border-top: 0.5px solid var(--border); display: flex; z-index: 100; }
+  .nav-btn { flex: 1; padding: 10px 0 14px; background: none; border: none; cursor: pointer; font-size: 11px; color: var(--text2); display: flex; flex-direction: column; align-items: center; gap: 3px; transition: color 0.15s; }
+  .nav-btn.active { color: var(--accent); font-weight: 600; }
+  .nav-icon { font-size: 22px; line-height: 1; }
+
+  /* Sections */
+  .section { display: none; padding: 0 16px; }
+  .section.active { display: block; }
+
+  /* Cards */
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+  .card-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 14px; }
+
+  /* Form */
+  .form-group { margin-bottom: 12px; }
+  .form-group label { font-size: 12px; color: var(--text2); display: block; margin-bottom: 5px; }
+  .form-group input, .form-group select {
+    width: 100%; padding: 11px 14px; font-size: 15px; border: 0.5px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--bg2); color: var(--text); outline: none;
+    -webkit-appearance: none; appearance: none;
+  }
+  .form-group input:focus, .form-group select:focus { border-color: var(--accent); }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn-add { width: 100%; padding: 14px; background: var(--accent); color: var(--accent-text); border: none; border-radius: var(--radius-sm); font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 4px; }
+  .btn-add:active { opacity: 0.8; transform: scale(0.99); }
+
+  /* Expense list */
+  .search-row { display: flex; gap: 8px; margin-bottom: 12px; margin-top: 4px; }
+  .search-row input { flex: 1; padding: 9px 12px; font-size: 14px; border: 0.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg2); color: var(--text); outline: none; }
+  .search-row select { width: 130px; padding: 9px 10px; font-size: 13px; border: 0.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg2); color: var(--text); outline: none; -webkit-appearance: none; }
+  .exp-item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 0.5px solid var(--border); }
+  .exp-item:last-child { border-bottom: none; }
+  .exp-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .exp-info { flex: 1; min-width: 0; }
+  .exp-desc { font-size: 14px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .exp-meta { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .exp-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .exp-amount { font-size: 14px; font-weight: 600; color: var(--text); }
+  .exp-del { background: none; border: none; color: var(--text2); font-size: 18px; cursor: pointer; padding: 4px; line-height: 1; }
+  .exp-del:active { color: var(--danger); }
+  .empty { text-align: center; padding: 40px 0; color: var(--text2); font-size: 14px; }
+
+  /* Chart */
+  .chart-wrap { position: relative; width: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text2); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Budget */
+  .budget-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 0.5px solid var(--border); }
+  .budget-item:last-child { border-bottom: none; }
+  .budget-left { flex: 1; min-width: 0; }
+  .budget-name { font-size: 14px; color: var(--text); display: flex; align-items: center; gap: 7px; }
+  .budget-prog { margin-top: 5px; }
+  .budget-nums { font-size: 11px; color: var(--text2); margin-top: 3px; }
+  .budget-input { width: 100px; padding: 7px 10px; font-size: 13px; border: 0.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg2); color: var(--text); outline: none; text-align: right; -webkit-appearance: none; }
+  .budget-input:focus { border-color: var(--accent); }
+  .unit { font-size: 12px; color: var(--text2); }
+
+  .section-pad { padding-top: 12px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div style="display:flex;align-items:center;justify-content:center;gap:8px;padding-bottom:10px;border-bottom:0.5px solid var(--border);margin-bottom:10px;">
+    <svg width="28" height="28" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1a73e8"/><stop offset="100%" stop-color="#00b894"/></linearGradient></defs>
+      <rect width="512" height="512" rx="112" fill="url(#lg)"/>
+      <rect x="96" y="168" width="320" height="210" rx="32" fill="none" stroke="white" stroke-width="20"/>
+      <rect x="96" y="168" width="320" height="80" rx="32" fill="white" opacity="0.18"/>
+      <rect x="336" y="228" width="88" height="88" rx="22" fill="white" opacity="0.95"/>
+      <circle cx="380" cy="272" r="22" fill="url(#lg)"/>
+      <path d="M148 152 Q256 88 364 152" stroke="white" stroke-width="20" fill="none" stroke-linecap="round"/>
+    </svg>
+    <span style="font-size:16px;font-weight:600;background:linear-gradient(135deg,#1a73e8,#00b894);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">지출 관리</span>
+  </div>
+  <div class="month-nav">
+    <button id="prevBtn" aria-label="이전 달">&#8249;</button>
+    <span class="month-title" id="monthTitle"></span>
+    <button id="nextBtn" aria-label="다음 달">&#8250;</button>
+  </div>
+</div>
+
+<div class="metrics">
+  <div class="metric">
+    <div class="metric-label">이번 달 지출</div>
+    <div class="metric-val" id="mTotal">₩0</div>
+    <div class="metric-sub" id="mCount">0건</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">예산 대비</div>
+    <div class="metric-val" id="mPct">—</div>
+    <div class="prog-wrap"><div class="prog-fill" id="mBar" style="width:0%;background:#1d9e75;"></div></div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">잔여 예산</div>
+    <div class="metric-val" id="mRemain">—</div>
+    <div class="metric-sub" id="mRemainSub"></div>
+  </div>
+</div>
+
+<!-- 입력 -->
+<div class="section active section-pad" id="sec-input">
+  <div class="card">
+    <div class="card-title">지출 추가</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>날짜</label>
+        <input type="date" id="inp-date">
+      </div>
+      <div class="form-group">
+        <label>금액 (원)</label>
+        <input type="number" id="inp-amount" placeholder="50000" inputmode="numeric">
+      </div>
+    </div>
+    <div class="form-group">
+      <label>카테고리</label>
+      <select id="inp-cat">
+        <option>식품비</option>
+        <option>외식비</option>
+        <option>차량유지비</option>
+        <option>주유비</option>
+        <option>각종 소모품비</option>
+        <option>품위유지비</option>
+        <option>의료/건강비</option>
+        <option>주거/공과금</option>
+        <option>교육비</option>
+        <option>통신비</option>
+        <option>여가/문화비</option>
+        <option>기타</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>설명</label>
+      <input type="text" id="inp-desc" placeholder="예: 마트 장보기">
+    </div>
+    <button class="btn-add" onclick="addExpense()">+ 지출 추가</button>
+  </div>
+</div>
+
+<!-- 내역 -->
+<div class="section section-pad" id="sec-list">
+  <div class="search-row">
+    <input type="text" id="searchTxt" placeholder="검색..." oninput="renderList()">
+    <select id="filterCat" onchange="renderList()">
+      <option value="">전체</option>
+      <option>식품비</option><option>외식비</option><option>차량유지비</option>
+      <option>주유비</option><option>각종 소모품비</option><option>품위유지비</option>
+      <option>의료/건강비</option><option>주거/공과금</option><option>교육비</option>
+      <option>통신비</option><option>여가/문화비</option><option>기타</option>
+    </select>
+  </div>
+  <div class="card">
+    <div id="expList"></div>
+  </div>
+</div>
+
+<!-- 차트 -->
+<div class="section section-pad" id="sec-chart">
+  <div class="card">
+    <div class="card-title">카테고리별 지출</div>
+    <div class="legend" id="legend"></div>
+    <div class="chart-wrap" style="height:240px;">
+      <canvas id="catChart" role="img" aria-label="카테고리별 지출 도넛 차트"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">월별 추이 (최근 6개월)</div>
+    <div class="chart-wrap" style="height:180px;">
+      <canvas id="trendChart" role="img" aria-label="월별 지출 추이 막대 차트"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- 예산 -->
+<div class="section section-pad" id="sec-budget">
+  <div class="card">
+    <div class="card-title">카테고리별 예산 설정</div>
+    <div id="budgetList"></div>
+  </div>
+</div>
+
+<!-- Footer -->
+<footer style="text-align:center;padding:12px 0 6px;font-size:11px;color:var(--text2);">
+  Made by <strong style="color:var(--text);">진종호</strong>
+</footer>
+
+<!-- Bottom Nav -->
+<nav class="nav" role="navigation" aria-label="메인 메뉴">
+  <button class="nav-btn active" onclick="switchTab('input')" aria-label="입력">
+    <span class="nav-icon">✏️</span>입력
+  </button>
+  <button class="nav-btn" onclick="switchTab('list')" aria-label="내역">
+    <span class="nav-icon">📋</span>내역
+  </button>
+  <button class="nav-btn" onclick="switchTab('chart')" aria-label="차트">
+    <span class="nav-icon">📊</span>차트
+  </button>
+  <button class="nav-btn" onclick="switchTab('budget')" aria-label="예산">
+    <span class="nav-icon">🎯</span>예산
+  </button>
+</nav>
+
+<script>
+const CATS = ['식품비','외식비','차량유지비','주유비','각종 소모품비','품위유지비','의료/건강비','주거/공과금','교육비','통신비','여가/문화비','기타'];
+const COLORS = ['#378add','#1d9e75','#d85a30','#ba7517','#7f77dd','#d4537e','#e24b4a','#639922','#0f6e56','#888780','#5dcaa5','#b4b2a9'];
+const MONTHS = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+
+let cy = new Date().getFullYear();
+let cm = new Date().getMonth();
+
+const getKey = () => `exp_v2_${cy}_${cm+1}`;
+const load = () => { try { return JSON.parse(localStorage.getItem(getKey())||'[]'); } catch(e){ return []; } };
+const save = d => localStorage.setItem(getKey(), JSON.stringify(d));
+const loadB = () => { try { return JSON.parse(localStorage.getItem('budget_v2')||'{}'); } catch(e){ return {}; } };
+const saveB = d => localStorage.setItem('budget_v2', JSON.stringify(d));
+const fw = n => '₩' + Math.round(n).toLocaleString('ko-KR');
+
+function setToday() {
+  const t = new Date();
+  document.getElementById('inp-date').value = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+}
+
+function updateHeader() {
+  document.getElementById('monthTitle').textContent = `${cy}년 ${MONTHS[cm]}`;
+}
+
+document.getElementById('prevBtn').onclick = () => { cm--; if(cm<0){cm=11;cy--;} refresh(); };
+document.getElementById('nextBtn').onclick = () => { cm++; if(cm>11){cm=0;cy++;} refresh(); };
+
+function updateMetrics() {
+  const data = load(), budgets = loadB();
+  const total = data.reduce((s,e)=>s+e.amount,0);
+  const totalB = CATS.reduce((s,c)=>s+(parseFloat(budgets[c])||0),0);
+  document.getElementById('mTotal').textContent = fw(total);
+  document.getElementById('mCount').textContent = data.length + '건';
+  if(totalB > 0) {
+    const pct = Math.min(Math.round(total/totalB*100),999);
+    const rem = totalB - total;
+    const col = pct>90?'#e24b4a':pct>70?'#ba7517':'#1d9e75';
+    document.getElementById('mPct').textContent = pct+'%';
+    document.getElementById('mPct').style.color = pct>90?'#e24b4a':'';
+    document.getElementById('mBar').style.cssText = `width:${Math.min(pct,100)}%;background:${col};`;
+    document.getElementById('mRemain').textContent = fw(Math.abs(rem));
+    document.getElementById('mRemain').style.color = rem<0?'#e24b4a':'';
+    document.getElementById('mRemainSub').textContent = rem<0?'초과':'남음';
+  } else {
+    document.getElementById('mPct').textContent = '—';
+    document.getElementById('mPct').style.color = '';
+    document.getElementById('mBar').style.width = '0%';
+    document.getElementById('mRemain').textContent = '—';
+    document.getElementById('mRemain').style.color = '';
+    document.getElementById('mRemainSub').textContent = '예산 미설정';
+  }
+}
+
+function addExpense() {
+  const date = document.getElementById('inp-date').value;
+  const amount = parseFloat(document.getElementById('inp-amount').value);
+  const cat = document.getElementById('inp-cat').value;
+  const desc = document.getElementById('inp-desc').value.trim() || cat;
+  if(!date || !amount || amount<=0) { alert('날짜와 금액을 입력해주세요.'); return; }
+  const d = new Date(date);
+  if(d.getFullYear()!==cy || d.getMonth()!==cm) {
+    if(!confirm('현재 월과 다른 날짜입니다. 추가할까요?')) return;
+  }
+  const data = load();
+  data.push({ id: Date.now(), date, amount, cat, desc });
+  data.sort((a,b)=>b.date.localeCompare(a.date));
+  save(data);
+  document.getElementById('inp-amount').value = '';
+  document.getElementById('inp-desc').value = '';
+  refresh();
+  // Brief success feedback
+  const btn = document.querySelector('.btn-add');
+  btn.textContent = '✓ 추가됨';
+  btn.style.background = '#1d9e75';
+  setTimeout(()=>{ btn.textContent='+ 지출 추가'; btn.style.background=''; }, 1200);
+}
+
+function deleteExpense(id) {
+  if(!confirm('삭제할까요?')) return;
+  save(load().filter(e=>e.id!==id));
+  refresh();
+}
+
+function renderList() {
+  const data = load();
+  const q = document.getElementById('searchTxt').value.toLowerCase();
+  const fc = document.getElementById('filterCat').value;
+  const filtered = data.filter(e=>(!q||e.desc.toLowerCase().includes(q)||e.cat.includes(q))&&(!fc||e.cat===fc));
+  const el = document.getElementById('expList');
+  if(!filtered.length) { el.innerHTML='<div class="empty">지출 내역이 없습니다</div>'; return; }
+  el.innerHTML = filtered.map(e => {
+    const ci = CATS.indexOf(e.cat);
+    const col = COLORS[ci>=0?ci:11];
+    return `<div class="exp-item">
+      <div class="exp-dot" style="background:${col}"></div>
+      <div class="exp-info">
+        <div class="exp-desc">${e.desc}</div>
+        <div class="exp-meta">${e.cat} · ${e.date}</div>
+      </div>
+      <div class="exp-right">
+        <span class="exp-amount">${fw(e.amount)}</span>
+        <button class="exp-del" onclick="deleteExpense(${e.id})" aria-label="삭제">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+let catCI=null, trendCI=null;
+function renderCharts() {
+  const data = load();
+  const totals = CATS.map(c=>data.filter(e=>e.cat===c).reduce((s,e)=>s+e.amount,0));
+  const hasData = totals.some(v=>v>0);
+  document.getElementById('legend').innerHTML = CATS.map((c,i)=>totals[i]>0?`<div class="legend-item"><div class="legend-dot" style="background:${COLORS[i]}"></div>${c} ${fw(totals[i])}</div>`:'').join('');
+  if(catCI) catCI.destroy();
+  catCI = new Chart(document.getElementById('catChart'),{
+    type:'doughnut',
+    data:{labels:CATS,datasets:[{data:hasData?totals:[1],backgroundColor:hasData?COLORS:['#ddd'],borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{display:false},tooltip:{enabled:hasData,callbacks:{label:ctx=>` ${ctx.label}: ${fw(ctx.raw)}`}}}}
+  });
+  const months=[], mTotals=[];
+  for(let i=5;i>=0;i--){
+    let m=cm-i, y=cy;
+    if(m<0){m+=12;y--;}
+    months.push(MONTHS[m]);
+    try{ const d=JSON.parse(localStorage.getItem(`exp_v2_${y}_${m+1}`)||'[]'); mTotals.push(d.reduce((s,e)=>s+e.amount,0)); }
+    catch(e){ mTotals.push(0); }
+  }
+  if(trendCI) trendCI.destroy();
+  trendCI = new Chart(document.getElementById('trendChart'),{
+    type:'bar',
+    data:{labels:months,datasets:[{data:mTotals,backgroundColor:months.map((_,i)=>i===5?'#378add':'#b5d4f4'),borderRadius:4,borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>` ${fw(ctx.raw)}`}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:11},color:'#888',autoSkip:false}},
+              y:{grid:{color:'rgba(128,128,128,0.1)'},ticks:{font:{size:11},color:'#888',callback:v=>v>=10000?(v/10000).toFixed(0)+'만':v}}}}
+  });
+}
+
+function renderBudget() {
+  const budgets = loadB(), data = load();
+  document.getElementById('budgetList').innerHTML = CATS.map((c,i)=>{
+    const b = parseFloat(budgets[c])||0;
+    const sp = data.filter(e=>e.cat===c).reduce((s,e)=>s+e.amount,0);
+    const pct = b>0?Math.min(Math.round(sp/b*100),100):0;
+    const col = pct>90?'#e24b4a':pct>70?'#ba7517':COLORS[i];
+    return `<div class="budget-item">
+      <div class="budget-left">
+        <div class="budget-name"><span style="width:8px;height:8px;border-radius:50%;background:${COLORS[i]};display:inline-block;flex-shrink:0;"></span>${c}</div>
+        ${b>0?`<div class="budget-prog"><div style="height:3px;background:var(--bg3);border-radius:2px;width:100%;"><div style="height:3px;border-radius:2px;width:${pct}%;background:${col};"></div></div></div>
+        <div class="budget-nums">${fw(sp)} / ${fw(b)} (${pct}%)</div>`:''}
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+        <input class="budget-input" type="number" inputmode="numeric" placeholder="예산" value="${b||''}" oninput="saveBudget('${c}',this.value)">
+        <span class="unit">원</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function saveBudget(cat, val) {
+  const budgets = loadB();
+  const n = parseFloat(val);
+  if(n>0) budgets[cat]=n; else delete budgets[cat];
+  saveB(budgets);
+  updateMetrics();
+}
+
+const TABS = { input:'sec-input', list:'sec-list', chart:'sec-chart', budget:'sec-budget' };
+function switchTab(name) {
+  Object.keys(TABS).forEach((k,i)=>{
+    document.getElementById(TABS[k]).classList.toggle('active',k===name);
+    document.querySelectorAll('.nav-btn')[i].classList.toggle('active',k===name);
+  });
+  if(name==='list') renderList();
+  if(name==='chart') renderCharts();
+  if(name==='budget') renderBudget();
+}
+
+function refresh() {
+  updateHeader();
+  updateMetrics();
+  const active = Object.keys(TABS).find(k=>document.getElementById(TABS[k]).classList.contains('active'));
+  if(active==='list') renderList();
+  if(active==='chart') renderCharts();
+  if(active==='budget') renderBudget();
+}
+
+// Service Worker
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+
+setToday();
+refresh();
+</script>
+</body>
+</html>
